@@ -1,0 +1,12 @@
+{
+  "base_config": "common.json",
+  "exp_name": "sun_prodepth_dinov3b",
+  "data_root": "data/SUNRGBD",
+  "train_list": "data/SUNRGBD/train.txt",
+  "val_list": "data/SUNRGBD/test.txt",
+  "num_classes": 37,
+  "image_height": 530,
+  "image_width": 730,
+  "min_lr_ratio": 0.03,
+  "dino_model_name": "weights/dinov3_vitb16_pretrain_lvd1689m-73cec8be.pth"
+}

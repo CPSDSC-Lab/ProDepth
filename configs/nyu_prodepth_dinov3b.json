@@ -1,0 +1,5 @@
+{
+  "base_config": "common.json",
+  "exp_name": "nyu_prodepth_dinov3b",
+  "dino_model_name": "weights/dinov3_vitb16_pretrain_lvd1689m-73cec8be.pth"
+}

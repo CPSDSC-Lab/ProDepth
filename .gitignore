@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+/.venv/
+/outputs/
+/data/
+/weights/
+/release_weights/
+/third_party/
+*.ckpt
+*.pth
+.DS_Store
