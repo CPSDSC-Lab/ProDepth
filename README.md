@@ -1,6 +1,6 @@
 # ProDepth: Semantic Prototype Contrastive Learning with Conditional Depth Guidance for RGB-D Segmentation (AAAI 2027)
 
-Official PyTorch inference and mIoU evaluation code for **ProDepth** on NYU Depth V2 and SUN-RGBD. This release includes the segmentation model and four ready-to-use checkpoints.
+Official PyTorch inference and mIoU evaluation code for **ProDepth** on NYU Depth V2 and SUN-RGBD. The repository includes the segmentation model, four inference checkpoints and the [Boundary Head and SPCL architecture](#auxiliary-architecture).
 
 **Authors:** Cheng Qian, Ying Mao, Jiwu Cao, Siqi Lin, Jinhao Zhu, Jun Sang\*
 
@@ -14,6 +14,42 @@ Official PyTorch inference and mIoU evaluation code for **ProDepth** on NYU Dept
 | ProDepth (8-view TTA) | DINOv3-B | 91.3M | 1817.1G | **64.42%** | 2478.5G | **56.77%** | [NYU](https://github.com/CPSDSC-Lab/ProDepth/releases/download/v1.0.0/prodepth_dinov3b_nyu.ckpt) / [SUN](https://github.com/CPSDSC-Lab/ProDepth/releases/download/v1.0.0/prodepth_dinov3b_sunrgbd.ckpt) |
 
 *Single-scale RTX 4090 FP16 latency (`batch=1`, `480×640`): 13.74 ms (72.76 FPS) for DINOv3-S and 12.56 ms (79.65 FPS) for DINOv3-B.*
+
+## Auxiliary architecture
+
+The [segmentation model](src/models/dino_rgbd.py) aligns four levels of RGB and depth features, fuses each pair with DGCSA and decodes the fused pyramid with an FPN. Both [auxiliary heads](src/models/auxiliary.py) take the **coarsest aligned RGB and depth features before fusion**. Each input has shape `[B, 256, h, w]`, with a `15 × 20` grid for a `480 × 640` image.
+
+| Branch | Operations | Output |
+| --- | --- | --- |
+| `BoundaryHead` | Concatenate RGB and depth (512 channels) → 3×3 convolution (128 channels) → batch normalization → GELU → 1×1 convolution | Boundary logits `[B, 1, h, w]` |
+| `SPCLHead` | Apply a separate bias-free 1×1 convolution to each modality, then L2-normalize each spatial location across channels | RGB and depth embeddings, each `[B, 128, h, w]` |
+
+In Semantic Prototype Contrastive Learning (SPCL), a class prototype summarizes the pixel embeddings of one semantic class across a batch, separately for RGB and depth. SPCL aligns corresponding prototypes across modalities and relates pixels to class prototypes within and across modalities. The public `SPCLHead` returns the two embedding maps.
+
+**The auxiliary heads are provided for architecture inspection only.** They are independent PyTorch modules with randomly initialized weights. The segmentation forward pass skips both heads, and the v1.0.0 checkpoints contain only inference weights. The training pipeline and loss functions are outside the scope of this release.
+
+### Check the auxiliary output shapes
+
+Run this example from the repository root after installing the dependencies. It uses synthetic features and requires no checkpoint.
+
+```python
+import torch
+from src.models import BoundaryHead, SPCLHead
+
+rgb = torch.randn(1, 256, 15, 20)
+depth = torch.randn_like(rgb)
+boundary = BoundaryHead().eval()
+spcl = SPCLHead().eval()
+
+with torch.inference_mode():
+    edges = boundary(rgb, depth)
+    rgb_emb, depth_emb = spcl(rgb, depth)
+
+assert edges.shape == (1, 1, 15, 20)
+assert rgb_emb.shape == depth_emb.shape == (1, 128, 15, 20)
+```
+
+To inspect real features from a loaded segmentor, call `rgb_levels, depth_levels = model.extract_pyramids(rgb_image, depth_map)`. Pass `rgb_levels[-1]` and `depth_levels[-1]` to the two heads on the same device.
 
 ## Setup
 

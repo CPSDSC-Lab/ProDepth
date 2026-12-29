@@ -84,14 +84,20 @@ class DINORGBDSegmentor(nn.Module):
         self.fusion = nn.ModuleList(DepthGuidedCSFusion(c) for c in channels)
         self.decode_head = FPNHead(channels, num_classes=num_classes)
 
-    def forward(self, rgb: torch.Tensor, depth: torch.Tensor):
+    def extract_pyramids(
+        self, rgb: torch.Tensor, depth: torch.Tensor
+    ) -> Tuple[List[torch.Tensor], List[torch.Tensor]]:
+        """Return aligned features before fusion, ordered from finest to coarsest."""
         if depth.shape[1] != 1:
             depth = depth.mean(dim=1, keepdim=True)
         rgb_feats = self.rgb_backbone(rgb)
         depth_feats = self.depth_backbone(depth)
-        fused = []
-        for fusion, rf, df in zip(self.fusion, rgb_feats, depth_feats):
+        for i, (rf, df) in enumerate(zip(rgb_feats, depth_feats)):
             if rf.shape[-2:] != df.shape[-2:]:
-                df = F.interpolate(df, size=rf.shape[-2:], mode="bilinear", align_corners=False)
-            fused.append(fusion(rf, df))
+                depth_feats[i] = F.interpolate(df, size=rf.shape[-2:], mode="bilinear", align_corners=False)
+        return rgb_feats, depth_feats
+
+    def forward(self, rgb: torch.Tensor, depth: torch.Tensor):
+        rgb_feats, depth_feats = self.extract_pyramids(rgb, depth)
+        fused = [fusion(rf, df) for fusion, rf, df in zip(self.fusion, rgb_feats, depth_feats)]
         return {"logits": self.decode_head(fused, input_hw=rgb.shape[-2:])}
